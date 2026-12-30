@@ -1,0 +1,206 @@
+import { normalizeRelayOrigin, parseCollabLink } from "@oh-my-pi/pi-wire";
+import { GuestClient } from "./guest";
+import { present } from "./presenter";
+import { mount, type Surface } from "./surface";
+
+const lobby = document.getElementById("lobby")!;
+const form = document.querySelector<HTMLFormElement>("#join")!;
+const linkInput = document.querySelector<HTMLInputElement>("#link")!;
+const nameInput = document.querySelector<HTMLInputElement>("#name")!;
+const error = document.getElementById("error")!;
+const session = document.getElementById("session")!;
+const status = document.getElementById("status")!;
+const stage = document.getElementById("stage")!;
+const overlay = document.getElementById("overlay")!;
+const heading = document.getElementById("heading")!;
+const detail = document.getElementById("detail")!;
+const retry = document.getElementById("retry")!;
+const leave = document.getElementById("leave")!;
+
+const relay = normalizeRelayOrigin(location.origin);
+let invite = "";
+let disconnect: (() => void) | undefined;
+
+function showLobby(message = ""): void {
+  disconnect?.();
+  invite = "";
+  linkInput.value = "";
+  session.hidden = true;
+  lobby.hidden = false;
+  error.textContent = message;
+}
+
+function join(input: string): void {
+  // Never display parser errors: some include the original secret.
+  const invalid = "Check the session link and include the full key from your host.";
+  if (input.length > 4096) return showLobby(invalid);
+  let link: string;
+  try {
+    link = decodeURIComponent(input).trim().replace(/^#/, "");
+  } catch {
+    return showLobby(invalid);
+  }
+  // The terminal displays browser links without the outer http(s) scheme.
+  if (link.startsWith(`${location.host}/#`)) link = link.slice(location.host.length + 2);
+  const parsed = parseCollabLink(link);
+  if ("error" in parsed) return showLobby(invalid);
+  if ("error" in relay || new URL(parsed.wsUrl).origin !== relay.origin) {
+    return showLobby(`Use a session link hosted on ${location.host}.`);
+  }
+  if (!isSecureContext || !crypto.subtle || !("gpu" in navigator)) {
+    return showLobby("Open this link over HTTPS in a browser with WebGPU enabled.");
+  }
+
+  disconnect?.();
+  invite = link;
+  linkInput.value = "";
+  const client = new GuestClient(link, nameInput.value.trim() || "guest");
+  const canvas = document.createElement("canvas");
+  canvas.tabIndex = 0;
+  canvas.setAttribute("aria-label", "OMP session");
+  stage.append(canvas);
+  // Keep the stage laid out behind the loading screen for Tern's initial sizing.
+  lobby.hidden = true;
+  session.hidden = false;
+  session.className = "";
+  overlay.hidden = false;
+  retry.hidden = true;
+  stage.inert = true;
+  heading.textContent = "Loading Tern…";
+  detail.textContent = "The first download may take a moment.";
+
+  const controller = new AbortController();
+  let surface: Surface | undefined;
+  let dispose: (() => void) | undefined;
+  const unsubscribe = client.subscribe(update);
+  disconnect = close;
+
+  function close(): void {
+    disconnect = undefined;
+    controller.abort();
+    unsubscribe();
+    dispose?.();
+    client.close();
+    surface?.unmount();
+    stage.replaceChildren();
+  }
+
+  function fail(title: string, message: string): void {
+    if (disconnect !== close) return;
+    close();
+    session.className = "failed";
+    status.textContent = "Disconnected";
+    overlay.hidden = false;
+    heading.textContent = title;
+    detail.textContent = message;
+    retry.hidden = false;
+    retry.focus();
+  }
+
+  function update(): void {
+    const { phase, readOnly, endedReason, loading } = client.getSnapshot();
+    if (phase === "ended") {
+      fail("Session ended", endedReason || "Ask the host for a new link, or retry this one.");
+      return;
+    }
+    const live = phase === "live";
+    const label = live
+      ? readOnly
+        ? "Live · View only"
+        : "Live · Control"
+      : phase === "reconnecting"
+        ? "Reconnecting…"
+        : phase === "waiting"
+          ? "Waiting for host…"
+          : "Connecting…";
+    if (status.textContent !== label) {
+      status.textContent = label;
+      session.classList.toggle("live", live);
+    }
+    if (!surface || overlay.hidden) return;
+    if (!live) {
+      heading.textContent = loading ? "Syncing session…" : "Joining session…";
+      detail.textContent = loading
+        ? `${loading.received} of ${loading.total} entries`
+        : "Waiting for the host to send the session.";
+      return;
+    }
+    overlay.hidden = true;
+    stage.inert = false;
+    canvas.focus();
+    surface.focus();
+  }
+
+  // Defer disposal until Tern returns from its callback into JavaScript.
+  canvas.addEventListener("stencil-crash", () => {
+    queueMicrotask(() =>
+      fail("Tern stopped", "Reload this page and paste the session link again."),
+    );
+  });
+  update();
+  client.connect();
+  void mount(canvas, controller.signal, (loadedMiB) => {
+    detail.textContent = `${loadedMiB} MiB loaded`;
+  })
+    .then((mounted) => {
+      if (disconnect !== close) {
+        mounted.unmount();
+        return;
+      }
+      surface = mounted;
+      dispose = present(mounted, client, (reason) => {
+        queueMicrotask(() => fail("Cannot display session", reason.message));
+      });
+      update();
+    })
+    .catch(() => {
+      fail(
+        "Cannot start Tern",
+        "Check your connection and make sure WebGPU is enabled, then retry.",
+      );
+    });
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  join(linkInput.value);
+});
+linkInput.addEventListener("input", () => {
+  error.textContent = "";
+});
+leave.addEventListener("click", () => {
+  showLobby();
+  linkInput.focus();
+});
+retry.addEventListener("click", () => join(invite));
+window.addEventListener("pagehide", () => showLobby());
+
+const copy = document.getElementById("copy")!;
+const command = document.getElementById("command")!;
+const hint = document.getElementById("hint")!;
+const originalHint = hint.textContent;
+let resetCopy: number | undefined;
+copy.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(command.textContent!);
+    copy.textContent = "Copied";
+  } catch {
+    window.getSelection()?.selectAllChildren(command);
+    hint.textContent = "Clipboard access is blocked. Copy the selected command manually.";
+  }
+  window.clearTimeout(resetCopy);
+  resetCopy = window.setTimeout(() => {
+    copy.textContent = "Copy";
+    hint.textContent = originalHint;
+  }, 3000);
+});
+
+function openFragment(): void {
+  // Keep any legacy second '#' as part of the link. Remove the secret from
+  // this history entry before opening the socket or loading the renderer.
+  const link = location.hash.slice(1);
+  if (location.hash || location.search) history.replaceState(null, "", location.pathname);
+  if (link) join(link);
+}
+window.addEventListener("hashchange", openFragment);
+openFragment();
