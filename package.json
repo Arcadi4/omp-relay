@@ -2,6 +2,13 @@
   "name": "omp-relay",
   "private": true,
   "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit && tsc --noEmit -p src/tsconfig.json",
+    "build": "bun scripts/build.ts",
+    "deploy": "bun run build && cf deploy --prebuilt",
+    "runtime": "bun scripts/runtime.ts",
+    "test:e2e": "bun test test/relay.test.ts"
+  },
   "dependencies": {
     "@oh-my-pi/pi-wire": "19.8.14"
   },
