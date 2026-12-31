@@ -56,7 +56,7 @@ export async function serveRuntime(
     const asset = await fetch(`https://build.stencil.so/web/tern/${path}`, {
       method: request.method,
       headers: { "Accept-Encoding": "identity" },
-      redirect: "error",
+      redirect: "manual",
     }).catch(() => null);
     if (asset?.status !== 200 || (!head && !asset.body)) {
       await asset?.body?.cancel();
