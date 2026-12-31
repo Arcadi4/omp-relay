@@ -54,13 +54,35 @@
           </p>
           <section class="host" aria-labelledby="host-title">
             <h2 id="host-title">Host a session in OMP</h2>
-            <div class="command">
-              <code id="command"></code>
-              <button class="btn btn-ghost btn-sm" id="copy" type="button" aria-live="polite">
-                Copy
-              </button>
-            </div>
-            <p id="hint" role="status">Omit “view” to let guests prompt the agent.</p>
+            <dl>
+              <dt id="read-only">Read-only</dt>
+              <dd class="command">
+                <code>/collab view</code>
+                <button
+                  class="btn btn-ghost btn-sm"
+                  id="copy-view"
+                  type="button"
+                  aria-labelledby="copy-view read-only"
+                  aria-live="polite"
+                >
+                  Copy
+                </button>
+              </dd>
+              <dt id="full-access">Full permission</dt>
+              <dd class="command">
+                <code>/collab</code>
+                <button
+                  class="btn btn-ghost btn-sm"
+                  id="copy-full"
+                  type="button"
+                  aria-labelledby="copy-full full-access"
+                  aria-live="polite"
+                >
+                  Copy
+                </button>
+              </dd>
+            </dl>
+            <p id="copy-error" role="status"></p>
           </section>
         </div>
       </div>

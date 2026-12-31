@@ -210,26 +210,29 @@ retry.addEventListener("click", () => {
 });
 window.addEventListener("pagehide", () => showLobby());
 
-const copy = document.getElementById("copy")!;
-const command = document.getElementById("command")!;
-command.textContent = `/collab view wss://${location.host}`;
-const hint = document.getElementById("hint")!;
-const originalHint = hint.textContent;
-let resetCopy: number | undefined;
-copy.addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText(command.textContent!);
-    copy.textContent = "Copied";
-  } catch {
-    window.getSelection()?.selectAllChildren(command);
-    hint.textContent = "Clipboard access is blocked. Copy the selected command manually.";
-  }
-  window.clearTimeout(resetCopy);
-  resetCopy = window.setTimeout(() => {
-    copy.textContent = "Copy";
-    hint.textContent = originalHint;
-  }, 3000);
-});
+const copyError = document.getElementById("copy-error")!;
+for (const field of document.querySelectorAll(".command")) {
+  const command = field.querySelector("code")!;
+  const copy = field.querySelector("button")!;
+  const text = `${command.textContent} wss://${location.host}`;
+  command.textContent = text;
+  let resetCopy: number | undefined;
+  copy.addEventListener("click", async () => {
+    window.clearTimeout(resetCopy);
+    copyError.textContent = "";
+    try {
+      await navigator.clipboard.writeText(text);
+      copy.textContent = "Copied";
+      resetCopy = window.setTimeout(() => {
+        copy.textContent = "Copy";
+      }, 3000);
+    } catch {
+      copy.textContent = "Copy";
+      window.getSelection()?.selectAllChildren(command);
+      copyError.textContent = "Clipboard access is blocked. Copy the selected command manually.";
+    }
+  });
+}
 
 function openFragment(): void {
   // Keep any legacy second '#' as part of the link. Remove the secret from
