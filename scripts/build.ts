@@ -7,12 +7,16 @@ const dist = resolve(root, "dist");
 const output = resolve(root, ".cloudflare/output");
 const worker = `${output}/v1/workers/default`;
 const name = "omp-relay";
+const hostname = (await Bun.file(resolve(root, "CNAME")).text()).trim();
+if (!hostname || new URL(`https://${hostname}`).hostname !== hostname) {
+  throw new Error("CNAME must contain a single hostname");
+}
 
 // Cloudflare Build Output v1. Keep the Worker bundle outside the public assets.
 const config = {
   name,
   compatibilityDate: "2026-12-01",
-  domains: [{ hostname: "omp.arcadia.moe", production: true, previews: false }],
+  domains: [{ hostname, production: true, previews: false }],
   workersDev: false,
   previewUrls: false,
   assets: { runWorkerFirst: true },
@@ -49,6 +53,7 @@ await Promise.all([
     outdir: `${worker}/bundle`,
     target: "browser",
     format: "esm",
+    define: { RELAY_HOST: JSON.stringify(hostname) },
     external: ["cloudflare:workers"],
   }),
 ]);

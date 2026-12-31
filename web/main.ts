@@ -6,6 +6,7 @@ import { mount, type Surface } from "./surface";
 const lobby = document.getElementById("lobby")!;
 const form = document.querySelector<HTMLFormElement>("#join")!;
 const linkInput = document.querySelector<HTMLInputElement>("#link")!;
+linkInput.placeholder = `${location.origin}/#…`;
 const nameInput = document.querySelector<HTMLInputElement>("#name")!;
 const error = document.getElementById("error")!;
 const session = document.getElementById("session")!;
@@ -211,6 +212,7 @@ window.addEventListener("pagehide", () => showLobby());
 
 const copy = document.getElementById("copy")!;
 const command = document.getElementById("command")!;
+command.textContent = `/collab view wss://${location.host}`;
 const hint = document.getElementById("hint")!;
 const originalHint = hint.textContent;
 let resetCopy: number | undefined;

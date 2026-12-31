@@ -9,7 +9,7 @@ interface Env {
   ASSETS: Fetcher;
 }
 
-const domain = "omp.arcadia.moe";
+declare const RELAY_HOST: string;
 const roomPath = /^\/r\/([A-Za-z0-9_-]{10,64})$/;
 const csp = [
   "default-src 'none'",
@@ -17,7 +17,7 @@ const csp = [
   "style-src 'self'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  `connect-src 'self' wss://${domain}`,
+  `connect-src 'self' wss://${RELAY_HOST}`,
   "base-uri 'none'",
   "form-action 'none'",
   "frame-ancestors 'none'",
@@ -52,7 +52,7 @@ async function relay(request: Request, url: URL, env: Env): Promise<Response> {
 
 async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
-  if (url.host !== domain) return new Response(null, { status: 421 });
+  if (url.host !== RELAY_HOST) return new Response(null, { status: 421 });
   if (url.pathname.startsWith("/r/")) return relay(request, url, env);
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
