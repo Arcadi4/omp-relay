@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { mkdir, rename, rm } from "node:fs/promises";
 import { $ } from "bun";
+import { version, wasmBytes } from "../src/tern";
 
 // Tern 1.0.7, e66a2e03e3953996fdecf3edcadeae647b37aa78. Pin both halves
 // of the wasm-bindgen ABI to the release manifest, not a moving CDN URL.
-const version = "1.0.7";
 const files = [
   [
     "stencil_tern_web.js",
@@ -60,6 +60,9 @@ if (!Bun.argv.includes("--notices-only")) {
     const key = `runtime/${version}/${name}`;
     const path = `.${key}`;
     await verified(path, `https://build.stencil.so/web/tern/${version}/${name}`, digest);
+    if (mime === "application/wasm" && Bun.file(path).size !== wasmBytes) {
+      throw new Error(`Incorrect WASM payload size for Tern ${version}`);
+    }
     if (Bun.argv.includes("--upload")) {
       await $`cf r2 objects put ${key} --bucket-name omp-relay-runtime --content-type ${mime} --file ${path}`;
     }

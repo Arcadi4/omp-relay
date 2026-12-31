@@ -1,6 +1,8 @@
+import { version } from "./tern";
+
 const contentTypes: Record<string, string> = {
-  "/runtime/1.0.7/stencil_tern_web.js": "text/javascript; charset=utf-8",
-  "/runtime/1.0.7/stencil_tern_web_bg.wasm": "application/wasm",
+  [`/runtime/${version}/stencil_tern_web.js`]: "text/javascript; charset=utf-8",
+  [`/runtime/${version}/stencil_tern_web_bg.wasm`]: "application/wasm",
 };
 
 function matches(tags: string, etag: string, weak: boolean): boolean {
