@@ -9,6 +9,7 @@ const linkInput = document.querySelector<HTMLInputElement>("#link")!;
 const nameInput = document.querySelector<HTMLInputElement>("#name")!;
 const error = document.getElementById("error")!;
 const session = document.getElementById("session")!;
+const sessionName = document.getElementById("session-name")!;
 const status = document.getElementById("status")!;
 const stage = document.getElementById("stage")!;
 const overlay = document.getElementById("overlay")!;
@@ -100,16 +101,16 @@ function join(input: string): void {
   }
 
   function update(): void {
-    const { phase, readOnly, endedReason, loading } = client.getSnapshot();
+    const { phase, readOnly, endedReason, loading, state } = client.getSnapshot();
     if (phase === "ended") {
       fail("Session ended", endedReason || "Ask the host for a new link, or retry this one.");
       return;
     }
+    const name = state?.sessionName || "Shared session";
+    if (sessionName.textContent !== name) sessionName.textContent = name;
     const live = phase === "live";
     const label = live
-      ? readOnly
-        ? "Live · View only"
-        : "Live · Control"
+      ? "Live"
       : phase === "reconnecting"
         ? "Reconnecting…"
         : phase === "waiting"
@@ -119,6 +120,7 @@ function join(input: string): void {
       status.textContent = label;
       session.classList.toggle("live", live);
     }
+    session.classList.toggle("read-only", readOnly);
     if (!surface || overlay.hidden) return;
     if (!live) {
       heading.textContent = loading ? "Syncing session…" : "Joining session…";

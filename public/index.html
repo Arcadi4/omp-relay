@@ -74,9 +74,29 @@
     </main>
     <main id="session" hidden>
       <header class="bar">
-        <strong>OMP Relay</strong>
+        <span id="session-name" dir="auto">Shared session</span>
+        <span id="access" role="status">
+          <span class="badge badge-outline badge-sm" id="view-only">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            View only
+          </span>
+          <span class="badge badge-outline badge-sm" id="control">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m15 5 4 4M4 16 16.5 3.5a2.83 2.83 0 0 1 4 4L8 20l-5 1Z" />
+            </svg>
+            Control
+          </span>
+        </span>
         <span id="status" role="status"></span>
-        <button class="btn btn-ghost" id="leave" type="button">Leave</button>
+        <button class="btn btn-ghost btn-sm" id="leave" type="button" aria-label="Leave session">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m6-13 5 5-5 5M9 12h12" />
+          </svg>
+          Leave
+        </button>
       </header>
       <div id="stage"></div>
       <div id="overlay">
