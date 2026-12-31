@@ -14,6 +14,7 @@ const stage = document.getElementById("stage")!;
 const overlay = document.getElementById("overlay")!;
 const heading = document.getElementById("heading")!;
 const detail = document.getElementById("detail")!;
+const download = document.querySelector<HTMLProgressElement>("#download")!;
 const retry = document.getElementById("retry")!;
 const leave = document.getElementById("leave")!;
 
@@ -78,6 +79,7 @@ function join(input: string): void {
   function close(): void {
     disconnect = undefined;
     controller.abort();
+    download.hidden = true;
     unsubscribe();
     dispose?.();
     client.close();
@@ -139,8 +141,17 @@ function join(input: string): void {
   });
   update();
   client.connect();
-  void mount(canvas, controller.signal, (loadedMiB) => {
-    detail.textContent = `${loadedMiB} MiB loaded`;
+  void mount(canvas, controller.signal, (loaded, total) => {
+    if (loaded === 0) {
+      heading.textContent = "Downloading Tern…";
+      download.max = total;
+      download.hidden = false;
+    }
+    download.value = loaded;
+    if (loaded === total) heading.textContent = "Starting Tern…";
+    const percent = Math.floor((loaded / total) * 100);
+    const mib = 1024 * 1024;
+    detail.textContent = `${(loaded / mib).toFixed(1)} of ${(total / mib).toFixed(1)} MiB decoded · ${percent}%`;
   })
     .then((mounted) => {
       if (disconnect !== close) {
@@ -148,6 +159,7 @@ function join(input: string): void {
         return;
       }
       surface = mounted;
+      download.hidden = true;
       dispose = present(mounted, client, (reason) => {
         queueMicrotask(() => fail("Cannot display session", reason.message));
       });

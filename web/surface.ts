@@ -1,3 +1,7 @@
+import { ternVersion as version } from "../package.json";
+
+declare const wasmBytes: number;
+
 export interface Surface {
   feedTsp(verb: string, body: string): void;
   feedRaw?(bytes: Uint8Array): void;
@@ -14,11 +18,19 @@ interface TernRuntime {
   mountSurface(canvas: HTMLCanvasElement, options: { theme: string }): Promise<Surface>;
 }
 
-type Progress = (loadedMiB: number) => void;
+type Progress = (loaded: number, total: number) => void;
+
+let glueAttempt = 0;
 
 async function loadRuntime(signal: AbortSignal, progress: Progress): Promise<TernRuntime> {
-  const url = new URL("/runtime/1.0.7/stencil_tern_web.js", location.origin);
-  const runtime: TernRuntime = await import(url.href);
+  progress(0, wasmBytes);
+  const url = new URL(`/runtime/${version}/stencil_tern_web.js`, location.origin);
+  // A failed module import can stay cached for the lifetime of the page.
+  if (glueAttempt) url.searchParams.set("retry", String(glueAttempt));
+  const runtime: TernRuntime = await import(url.href).catch((error) => {
+    glueAttempt++;
+    throw error;
+  });
   signal.throwIfAborted();
   const wasm = new URL("stencil_tern_web_bg.wasm", url);
   // The CDN compresses this response, so Content-Length is not the number
@@ -38,11 +50,15 @@ async function loadRuntime(signal: AbortSignal, progress: Progress): Promise<Ter
         transform(chunk, controller) {
           const before = received >>> 20;
           received += chunk.byteLength;
-          if (received >>> 20 !== before && !signal.aborted) progress(received >>> 20);
+          if (received > wasmBytes) throw new Error("Unexpected Tern download size");
+          if (!signal.aborted && (received >>> 20 !== before || received === wasmBytes)) {
+            progress(received, wasmBytes);
+          }
           controller.enqueue(chunk);
         },
         flush() {
           clearInterval(watchdog);
+          if (received !== wasmBytes) throw new Error("Incomplete Tern download");
         },
       }),
     );
