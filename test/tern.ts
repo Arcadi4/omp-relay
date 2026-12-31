@@ -91,6 +91,9 @@ try {
     // in a daemon lookup or contact GitHub directly from the browser.
     const requests: string[] = [];
     page.on("request", (request) => requests.push(request.url()));
+    await page.route("**/stencil_tern_web_bg.wasm", (route) => route.abort("connectionreset"), {
+      times: 1,
+    });
     const prompt = userEntry("显示连接信息");
     const answer = assistantEntry("The relay is connected", prompt.id);
     await page.goto(host.url);
