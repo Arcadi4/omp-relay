@@ -1,3 +1,3 @@
-export const version = "1.0.7";
-export const wasmBytes = 123243835;
-export const wasmSha256 = "c5c6b38d5d66523ccd3f92529f7f9b5c07c584594875c781a72777dd235ee78d";
+export const version = "1.0.8";
+export const wasmBytes = 123552005;
+export const wasmSha256 = "b56c7221c74f599adc8a8741c39b5f9aa71d62fb61c0f2ed7a7ae88a61aaaef0";
