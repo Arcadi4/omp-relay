@@ -1,0 +1,42 @@
+name: Promote Tern
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+concurrency: promote-tern
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - name: Select stable Tern release
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/sync-tern.ts prepare
+      - name: Verify signed runtime and exercise it in installed Chrome
+        if: steps.candidate.outputs.commit
+        env:
+          TERN_COMMIT: ${{ steps.candidate.outputs.commit }}
+        run: |
+          bun install --frozen-lockfile
+          bun test test/release.test.ts
+          bun scripts/build.ts
+          bun test/tern.ts
+      - name: Advance the version on main
+        if: steps.candidate.outputs.promote == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/sync-tern.ts promote
