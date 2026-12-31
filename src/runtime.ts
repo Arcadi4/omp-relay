@@ -1,4 +1,5 @@
 import { ternVersion as version } from "../package.json";
+import { fontOrigin, fontPrefix, fontType } from "./fonts";
 
 const immutable = "public, max-age=31536000, immutable";
 const contentTypes: Record<string, string> = {
@@ -42,7 +43,10 @@ export async function serveRuntime(
   url: URL,
   ctx: ExecutionContext,
 ): Promise<Response> {
-  const type = contentTypes[url.pathname];
+  const font = url.pathname.startsWith(fontPrefix + "/")
+    ? url.pathname.slice(fontPrefix.length)
+    : undefined;
+  const type = font ? fontType(font) : contentTypes[url.pathname];
   if (!type) return new Response("Not found", { status: 404 });
 
   // Use only the canonical GET key. Never let a query, Range, or client validator
@@ -52,8 +56,10 @@ export async function serveRuntime(
   const head = request.method === "HEAD";
   let response = cached;
   if (!response) {
-    const path = url.pathname.slice("/runtime/".length);
-    const asset = await fetch(`https://build.stencil.so/web/tern/${path}`, {
+    const source = font
+      ? fontOrigin + font
+      : `https://build.stencil.so/web/tern/${url.pathname.slice("/runtime/".length)}`;
+    const asset = await fetch(source, {
       method: request.method,
       headers: { "Accept-Encoding": "identity" },
       redirect: "manual",

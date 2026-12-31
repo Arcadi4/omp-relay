@@ -1,4 +1,5 @@
 import { ternVersion as version } from "../package.json";
+import { routeFonts } from "./fonts";
 
 declare const wasmBytes: number;
 
@@ -66,6 +67,7 @@ async function loadRuntime(signal: AbortSignal, progress: Progress): Promise<Ter
   } finally {
     clearInterval(watchdog);
   }
+  routeFonts(window);
   return runtime;
 }
 
