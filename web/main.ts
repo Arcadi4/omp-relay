@@ -9,6 +9,7 @@ const linkInput = document.querySelector<HTMLInputElement>("#link")!;
 const nameInput = document.querySelector<HTMLInputElement>("#name")!;
 const error = document.getElementById("error")!;
 const session = document.getElementById("session")!;
+const sessionName = document.getElementById("session-name")!;
 const status = document.getElementById("status")!;
 const stage = document.getElementById("stage")!;
 const overlay = document.getElementById("overlay")!;
@@ -20,10 +21,10 @@ const leave = document.getElementById("leave")!;
 
 const relay = normalizeRelayOrigin(location.origin);
 let invite = "";
-let disconnect: (() => void) | undefined;
+let active: { close(): void; start(): void } | undefined;
 
 function showLobby(message = ""): void {
-  disconnect?.();
+  active?.close();
   invite = "";
   linkInput.value = "";
   session.hidden = true;
@@ -52,7 +53,7 @@ function join(input: string): void {
     return showLobby("Open this link over HTTPS in a browser with WebGPU enabled.");
   }
 
-  disconnect?.();
+  active?.close();
   invite = link;
   linkInput.value = "";
   const client = new GuestClient(link, nameInput.value.trim() || "guest");
@@ -65,19 +66,16 @@ function join(input: string): void {
   session.hidden = false;
   session.className = "";
   overlay.hidden = false;
-  retry.hidden = true;
   stage.inert = true;
-  heading.textContent = "Loading Tern…";
-  detail.textContent = "The first download may take a moment.";
 
   const controller = new AbortController();
   let surface: Surface | undefined;
   let dispose: (() => void) | undefined;
   const unsubscribe = client.subscribe(update);
-  disconnect = close;
+  active = { close, start };
 
   function close(): void {
-    disconnect = undefined;
+    active = undefined;
     controller.abort();
     download.hidden = true;
     unsubscribe();
@@ -88,7 +86,7 @@ function join(input: string): void {
   }
 
   function fail(title: string, message: string): void {
-    if (disconnect !== close) return;
+    if (active?.close !== close) return;
     close();
     session.className = "failed";
     status.textContent = "Disconnected";
@@ -100,16 +98,16 @@ function join(input: string): void {
   }
 
   function update(): void {
-    const { phase, readOnly, endedReason, loading } = client.getSnapshot();
+    const { phase, readOnly, endedReason, loading, state } = client.getSnapshot();
     if (phase === "ended") {
       fail("Session ended", endedReason || "Ask the host for a new link, or retry this one.");
       return;
     }
+    const name = state?.sessionName || "Shared session";
+    if (sessionName.textContent !== name) sessionName.textContent = name;
     const live = phase === "live";
     const label = live
-      ? readOnly
-        ? "Live · View only"
-        : "Live · Control"
+      ? "Live"
       : phase === "reconnecting"
         ? "Reconnecting…"
         : phase === "waiting"
@@ -119,6 +117,7 @@ function join(input: string): void {
       status.textContent = label;
       session.classList.toggle("live", live);
     }
+    session.classList.toggle("read-only", readOnly);
     if (!surface || overlay.hidden) return;
     if (!live) {
       heading.textContent = loading ? "Syncing session…" : "Joining session…";
@@ -140,8 +139,10 @@ function join(input: string): void {
     );
   });
   update();
+  start();
   client.connect();
-  void mount(canvas, controller.signal, (loaded, total) => {
+
+  function progress(loaded: number, total: number): void {
     if (loaded === 0) {
       heading.textContent = "Downloading Tern…";
       download.max = total;
@@ -152,9 +153,19 @@ function join(input: string): void {
     const percent = Math.floor((loaded / total) * 100);
     const mib = 1024 * 1024;
     detail.textContent = `${(loaded / mib).toFixed(1)} of ${(total / mib).toFixed(1)} MiB decoded · ${percent}%`;
-  })
-    .then((mounted) => {
-      if (disconnect !== close) {
+  }
+
+  async function start(): Promise<void> {
+    const { signal } = controller;
+    session.classList.remove("failed");
+    retry.hidden = true;
+    download.hidden = true;
+    download.value = 0;
+    heading.textContent = "Loading Tern…";
+    detail.textContent = "The first download may take a moment.";
+    try {
+      const mounted = await mount(canvas, signal, progress);
+      if (signal.aborted) {
         mounted.unmount();
         return;
       }
@@ -164,13 +175,21 @@ function join(input: string): void {
         queueMicrotask(() => fail("Cannot display session", reason.message));
       });
       update();
-    })
-    .catch(() => {
-      fail(
-        "Cannot start Tern",
-        "Check your connection and make sure WebGPU is enabled, then retry.",
-      );
-    });
+    } catch {
+      if (signal.aborted) return;
+      if (!surface) {
+        // Keep the guest connection and its session snapshot across download attempts.
+        session.classList.add("failed");
+        download.hidden = true;
+        heading.textContent = "Cannot start Tern";
+        detail.textContent = "Check your connection and make sure WebGPU is enabled, then retry.";
+        retry.hidden = false;
+        retry.focus();
+        return;
+      }
+      fail("Cannot display session", "Retry to reconnect to the host.");
+    }
+  }
 }
 
 form.addEventListener("submit", (event) => {
@@ -184,7 +203,10 @@ leave.addEventListener("click", () => {
   showLobby();
   linkInput.focus();
 });
-retry.addEventListener("click", () => join(invite));
+retry.addEventListener("click", () => {
+  if (active) active.start();
+  else join(invite);
+});
 window.addEventListener("pagehide", () => showLobby());
 
 const copy = document.getElementById("copy")!;
