@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, interactive-widget=resizes-content"
     />
-    <meta name="theme-color" content="#101215" />
+    <meta name="theme-color" content="#090909" />
     <meta name="referrer" content="no-referrer" />
     <title>OMP Relay</title>
     <link rel="stylesheet" href="/style.css" />
@@ -14,84 +14,61 @@
   </head>
   <body>
     <main id="lobby">
-      <div class="panel">
-        <header class="brand">
-          <svg
-            width="32"
-            height="32"
-            viewBox="0 0 32 32"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M4 10h22l-5-5M28 22H6l5 5M11 16h10" />
-          </svg>
-          OMP Relay
-        </header>
-        <h1>Join a session</h1>
-        <p>Paste the private link from your host’s <code>/collab</code> command.</p>
-        <form id="join" autocomplete="off">
-          <label for="link">Session link</label>
-          <input
-            id="link"
-            type="text"
-            placeholder="https://omp.arcadia.moe/#…"
-            required
-            inputmode="url"
-            spellcheck="false"
-            autocapitalize="off"
-            autocorrect="off"
-            aria-describedby="error"
-          />
-          <p id="error" role="alert"></p>
-          <label for="name">Display name <span>Optional</span></label>
-          <input id="name" type="text" placeholder="guest" maxlength="64" />
-          <button class="primary" type="submit">
-            Join session
+      <div class="card card-border">
+        <div class="card-body">
+          <h1 class="card-title">Join a session</h1>
+          <p>Paste the private link from your OMP host.</p>
+          <form id="join" autocomplete="off">
+            <label for="link">Session link</label>
+            <input
+              id="link"
+              type="text"
+              class="input"
+              placeholder="https://omp.arcadia.moe/#…"
+              required
+              inputmode="url"
+              spellcheck="false"
+              autocapitalize="off"
+              autocorrect="off"
+              aria-describedby="error"
+            />
+            <p id="error" role="alert"></p>
+            <label for="name">Display name <span>(optional)</span></label>
+            <input id="name" class="input" type="text" placeholder="guest" maxlength="64" />
+            <button class="btn btn-primary btn-block" type="submit">Join session</button>
+            <noscript>Enable JavaScript and WebGPU to join a session.</noscript>
+          </form>
+          <p class="privacy">
             <svg
-              width="18"
-              height="18"
-              viewBox="0 0 18 18"
+              width="14"
+              height="14"
+              viewBox="0 0 14 14"
               stroke="currentColor"
-              stroke-width="1.7"
+              stroke-width="1.3"
               fill="none"
               aria-hidden="true"
             >
-              <path d="M2 9h13m-5-5 5 5-5 5" />
+              <rect x="2.5" y="6" width="9" height="7" rx="1.5" />
+              <path d="M4 6V4a3 3 0 0 1 6 0v2" />
             </svg>
-          </button>
-          <noscript>Enable JavaScript and WebGPU to join a session.</noscript>
-        </form>
-        <p class="privacy">
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 14 14"
-            stroke="currentColor"
-            stroke-width="1.3"
-            fill="none"
-            aria-hidden="true"
-          >
-            <rect x="2.5" y="6" width="9" height="7" rx="1.5" />
-            <path d="M4 6V4a3 3 0 0 1 6 0v2" />
-          </svg>
-          End-to-end encrypted
-        </p>
-        <section class="host" aria-labelledby="host-title">
-          <h2 id="host-title">Host a session in OMP</h2>
-          <div class="command">
-            <code id="command">/collab view wss://omp.arcadia.moe</code>
-            <button id="copy" type="button" aria-live="polite">Copy</button>
-          </div>
-          <p id="hint" role="status">Omit “view” to let guests prompt the agent.</p>
-        </section>
+            End-to-end encrypted
+          </p>
+          <section class="host" aria-labelledby="host-title">
+            <h2 id="host-title">Host a session in OMP</h2>
+            <div class="command">
+              <code id="command">/collab view wss://omp.arcadia.moe</code>
+              <button class="btn btn-ghost btn-sm" id="copy" type="button" aria-live="polite">
+                Copy
+              </button>
+            </div>
+            <p id="hint" role="status">Omit “view” to let guests prompt the agent.</p>
+          </section>
+        </div>
       </div>
       <footer>
         <a href="/omp-license.txt">OMP license</a>
         <a href="/tern-license.txt">Tern license</a>
+        <a href="/daisyui-license.txt">daisyUI license</a>
         <a href="/tern-notices.txt">Third-party notices</a>
       </footer>
     </main>
@@ -99,17 +76,23 @@
       <header class="bar">
         <strong>OMP Relay</strong>
         <span id="status" role="status"></span>
-        <button id="leave" type="button">Leave</button>
+        <button class="btn btn-ghost" id="leave" type="button">Leave</button>
       </header>
       <div id="stage"></div>
       <div id="overlay">
         <div>
-          <div class="spinner" aria-hidden="true"></div>
-          <div role="status">
-            <h2 id="heading"></h2>
-            <p id="detail"></p>
-          </div>
-          <button id="retry" type="button" class="primary" hidden>Retry</button>
+          <span class="loading loading-spinner" aria-hidden="true"></span>
+          <h2 id="heading" role="status"></h2>
+          <progress
+            id="download"
+            class="progress progress-primary"
+            aria-label="Tern download"
+            hidden
+          ></progress>
+          <p id="detail"></p>
+          <button id="retry" type="button" class="btn btn-primary" aria-describedby="detail" hidden>
+            Retry
+          </button>
         </div>
       </div>
     </main>

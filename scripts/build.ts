@@ -34,8 +34,9 @@ const config = {
 await Promise.all([dist, output].map((path) => rm(path, { recursive: true, force: true })));
 await cp(resolve(root, "public"), dist, { recursive: true });
 await Promise.all([
+  cp(new URL(import.meta.resolve("daisyui/LICENSE")), `${dist}/daisyui-license.txt`),
   Bun.build({
-    entrypoints: [resolve(root, "web/main.ts")],
+    entrypoints: [resolve(root, "web/main.ts"), resolve(root, "web/style.css")],
     outdir: dist,
     target: "browser",
     format: "esm",
