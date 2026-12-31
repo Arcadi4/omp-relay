@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { ternVersion as version } from "../package.json";
 import { glue, wasm } from "../scripts/tern-release";
+import { fontOrigin, fontPrefix, fontType } from "../src/fonts";
 import { assistantEntry, openSession, userEntry } from "./session";
 
 // Keep the candidate local. A single pair of sockets carries the same encrypted
@@ -18,6 +19,7 @@ const assets = new Map([
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
+  idleTimeout: 120,
   fetch(request, server) {
     const url = new URL(request.url);
     if (
@@ -25,6 +27,10 @@ const server = Bun.serve({
       server.upgrade(request, { data: { guest: url.search === "?role=guest" } })
     )
       return;
+    if (url.pathname.startsWith(fontPrefix + "/")) {
+      const path = url.pathname.slice(fontPrefix.length);
+      if (!url.search && fontType(path)) return fetch(fontOrigin + path);
+    }
     const path = assets.get(url.pathname);
     if (!path) return new Response(null, { status: 404 });
     return new Response(Bun.file(path), {
@@ -81,12 +87,32 @@ try {
         `Tern failed to render ${text}: ${await page.locator("#heading").textContent()}`,
       );
     };
-    const prompt = userEntry("Show connection details");
+    // The standalone loader must request a static face, not expose codepoints
+    // in a daemon lookup or contact GitHub directly from the browser.
+    const requests: string[] = [];
+    page.on("request", (request) => requests.push(request.url()));
+    const prompt = userEntry("显示连接信息");
     const answer = assistantEntry("The relay is connected", prompt.id);
     await page.goto(host.url);
     const { peer, readOnly } = await host.welcome([prompt, answer]);
     assert.equal(readOnly, false);
     await rendered("The relay is connected");
+    // Tern only caches the font after it verifies the downloaded bytes.
+    await page.waitForFunction(
+      async () => {
+        const cache = await caches.open("tern-fonts");
+        return (await cache.keys()).some((key) => key.url.endsWith("/NotoSansCJKsc-Regular.otf"));
+      },
+      undefined,
+      { timeout: 120_000, polling: 250 },
+    );
+    assert.ok(requests.some((url) => url.endsWith("/NotoSansCJKsc-Regular.otf")));
+    for (const url of requests) {
+      const asset = new URL(url);
+      assert.equal(asset.origin, server.url.origin);
+      assert.notEqual(asset.pathname, "/fonts");
+      if (asset.pathname.startsWith(fontPrefix + "/")) assert.equal(asset.search, "");
+    }
     // The editor is drawn in the canvas, not a DOM input. Focus its first line.
     await page.mouse.click(360, 560);
     await page.keyboard.type("check relay");
