@@ -2,8 +2,9 @@
 import { ENVELOPE_HEADER_LENGTH, type GuestFrame, type HostFrame } from "@oh-my-pi/pi-wire";
 import { open, seal } from "./codec";
 
-// An idle period plus its probe must end before the guest's 30-second snapshot deadline.
-const IDLE_MS = 20_000;
+const IDLE_MS = 25_000;
+// Reconnecting restarts a snapshot from its first entry, so ride out brief stalls.
+const SYNC_IDLE_MS = 55_000;
 const PROBE_TIMEOUT_MS = 5_000;
 
 const CLOSE_REASONS: Record<number, string> = {
@@ -124,7 +125,8 @@ export class CollabSocket {
       this.#handleClose(4000, "relay probe timed out");
       return;
     }
-    const remaining = IDLE_MS - (performance.now() - this.#lastActivity);
+    const idle = this.#opts.syncing() ? SYNC_IDLE_MS : IDLE_MS;
+    const remaining = idle - (performance.now() - this.#lastActivity);
     if (remaining > 0) this.#heartbeat = setTimeout(this.#tick, remaining);
     else this.#probe();
   };

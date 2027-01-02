@@ -81,6 +81,8 @@ interface PendingTranscript {
 const MAX_NOTICES = 50;
 const TRANSCRIPT_TIMEOUT_MS = 10_000;
 const JOIN_PROGRESS_TIMEOUT_MS = 30_000;
+// Leave time for the socket to retire a silent connection and reconnect first.
+const SNAPSHOT_PROGRESS_TIMEOUT_MS = 90_000;
 const WELCOME_TIMEOUT = "timed out waiting for the host's welcome";
 
 export class GuestClient {
@@ -260,12 +262,15 @@ export class GuestClient {
 
   #armDeadline(): void {
     this.#clearDeadline();
-    this.#deadline = setTimeout(() => {
-      this.#deadline = undefined;
-      if (this.#pending) this.#end("timed out waiting for the host's session snapshot");
-      else if (this.#welcomed) this.#rejoin(WELCOME_TIMEOUT);
-      else this.#end(WELCOME_TIMEOUT);
-    }, JOIN_PROGRESS_TIMEOUT_MS);
+    this.#deadline = setTimeout(
+      () => {
+        this.#deadline = undefined;
+        if (this.#pending) this.#end("timed out waiting for the host's session snapshot");
+        else if (this.#welcomed) this.#rejoin(WELCOME_TIMEOUT);
+        else this.#end(WELCOME_TIMEOUT);
+      },
+      this.#pending ? SNAPSHOT_PROGRESS_TIMEOUT_MS : JOIN_PROGRESS_TIMEOUT_MS,
+    );
   }
 
   /** A shed guest still has a relay connection. Ask for a new snapshot within the wire retry budget. */
