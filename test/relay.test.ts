@@ -188,7 +188,10 @@ async function observeClose(
     await within(opened.promise, `${role} upgrade`);
     await run?.(ws);
     const code = await within(closed.promise, `${role} close`);
-    return { code, messages: messages.map((message) => JSON.parse(message)) };
+    return {
+      code,
+      messages: messages.map((message) => (message === "pong" ? message : JSON.parse(message))),
+    };
   } finally {
     ws.close();
   }
@@ -207,11 +210,12 @@ integration(
       const result = await observeClose(host.wsUrl, "guest", async (ws) => {
         const peer = await host.control("peer-joined");
         expect(peer).not.toBe(writer.peer);
+        ws.send("ping");
         ws.send(await host.envelope({ t: "abort" }, writer.peer));
         expect(await host.receive("abort")).toEqual({ peer, frame: { t: "abort" } });
         host.close();
       });
-      expect(result).toEqual({ code: 4001, messages: [{ t: "room-closed" }] });
+      expect(result).toEqual({ code: 4001, messages: ["pong", { t: "room-closed" }] });
       await snapshot(editor, "automatic reconnect", (s) => s.phase === "reconnecting");
       expect((await observeClose(host.wsUrl, "guest")).code).toBe(4004);
     } finally {

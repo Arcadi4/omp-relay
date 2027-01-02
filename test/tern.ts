@@ -16,6 +16,7 @@ const assets = new Map([
     `.runtime/${version}/${name}`,
   ]),
 ]);
+let answerProbes = true;
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
@@ -47,6 +48,7 @@ const server = Bun.serve({
       if (ws.data.guest) ws.publish("room", JSON.stringify({ t: "peer-joined", peer: 1 }));
     },
     message(ws, bytes) {
+      if (bytes === "ping" && answerProbes) ws.send("pong");
       if (typeof bytes === "string") return;
       if (ws.data.guest) bytes.writeUInt32BE(1);
       ws.publish("room", bytes);
@@ -72,6 +74,7 @@ try {
   });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 640 } });
+    await page.clock.install();
     const errors: Error[] = [];
     page.on("pageerror", (error) => errors.push(error));
     const rendered = async (text: string) => {
@@ -96,6 +99,7 @@ try {
     });
     const prompt = userEntry("显示连接信息");
     const answer = assistantEntry("The relay is connected", prompt.id);
+    const connection = page.waitForEvent("websocket");
     await page.goto(host.url);
     const { peer, readOnly } = await host.welcome([prompt, answer]);
     assert.equal(readOnly, false);
@@ -140,12 +144,39 @@ try {
     const { frame } = await host.receive("ui-response");
     assert.equal(frame.reqId, 1);
     assert.equal(frame.value, "WebSocket");
+
+    // A healthy idle guest must retain the original socket past the probe deadline.
+    const socket = await connection;
+    const pong = socket.waitForEvent("framereceived", {
+      predicate: ({ payload }) => payload === "pong",
+      timeout: 5_000,
+    });
+    await page.clock.fastForward(26_000);
+    await pong;
+    await page.clock.fastForward(6_000);
+    await host.send({ t: "entry", entry: assistantEntry("Still connected") });
+    await rendered("Still connected");
+
+    // Leave TCP open but stop answering, as on a lost network.
+    answerProbes = false;
+    const ping = socket.waitForEvent("framesent", {
+      predicate: ({ payload }) => payload === "ping",
+      timeout: 5_000,
+    });
+    await page.clock.fastForward(26_000);
+    await ping;
+    await page.clock.fastForward(5_100);
+    await host.control("peer-left");
+    answerProbes = true;
+    await host.welcome([prompt, assistantEntry("Session restored", prompt.id)]);
+    await rendered("Session restored");
+
     await page.getByRole("button", { name: "Leave" }).click();
     await host.control("peer-left");
     assert.equal(await page.locator("#stage canvas").count(), 0);
     assert.deepEqual(errors, []);
     console.log(
-      `Tern ${version}: rendered transcript, submitted prompt, answered dialog and unmounted`,
+      `Tern ${version}: rendered transcript, submitted prompt, answered dialog, recovered idle socket and unmounted`,
     );
   } finally {
     await browser.close();
