@@ -3,6 +3,9 @@ import { DurableObject } from "cloudflare:workers";
 const MAX_GUESTS = 16;
 const MIB = 1024 * 1024;
 const MAX_BACKLOG = 32 * MIB;
+// The runtime resets a room whose gate stays closed for 30 seconds.
+const DRAIN_TIMEOUT_MS = 20_000;
+const DRAIN_POLL_MS = 100;
 
 interface Budget {
   credit: number;
@@ -141,7 +144,7 @@ export class Room extends DurableObject {
     if (!send(host, JSON.stringify({ t: "peer-joined", peer }))) this.webSocketError(host);
   }
 
-  webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): void {
+  webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): void | Promise<void> {
     // Protocol pings are answered by Workers without waking the object. TEXT
     // controls are relay-only. The only plaintext in a binary frame is a u32 BE.
     if (!isOpen(socket)) return;
@@ -151,12 +154,16 @@ export class Room extends DurableObject {
       if (typeof message === "string" || message.byteLength < 4) return;
       const peer = new DataView(message).getUint32(0);
       const tag = peer === 0 ? state.epoch : `${state.epoch}:${peer}`;
+      const full: WebSocket[] = [];
       for (const guest of this.ctx.getWebSockets(tag)) {
         if (!isOpen(guest)) continue;
         // Bound queued data, not frame size. Never silently skip a snapshot chunk.
-        if (guest.bufferedAmount >= MAX_BACKLOG || !send(guest, message))
-          this.webSocketError(guest);
+        if (!send(guest, message)) this.webSocketError(guest);
+        else if (guest.bufferedAmount >= MAX_BACKLOG) full.push(guest);
       }
+      // Close the input gate so the runtime stops reading and the host's own socket
+      // backpressure paces it. Awaiting here without the gate does not stop delivery.
+      if (full.length) return this.ctx.blockConcurrencyWhile(() => this.#drain(full, socket));
       return;
     }
 
@@ -185,6 +192,23 @@ export class Room extends DurableObject {
     if (typeof message === "string" || message.byteLength < 4) return;
     new DataView(message).setUint32(0, state.peer);
     if (!send(host, message)) this.webSocketError(host);
+  }
+
+  /**
+   * Wait for slow guests to catch up. Closing one instead would restart its snapshot
+   * from the first entry, so a large session would never finish syncing.
+   */
+  async #drain(guests: WebSocket[], host: WebSocket): Promise<void> {
+    // Protocol pings queue unread behind the paused frames. Any text shows the host
+    // that its connection is alive; stock OMP ignores this one.
+    send(host, "pong");
+    const deadline = Date.now() + DRAIN_TIMEOUT_MS;
+    for (const guest of guests) {
+      while (isOpen(guest) && guest.bufferedAmount >= MAX_BACKLOG) {
+        if (Date.now() >= deadline) this.webSocketError(guest);
+        else await scheduler.wait(DRAIN_POLL_MS);
+      }
+    }
   }
 
   #leave(socket: WebSocket): void {
