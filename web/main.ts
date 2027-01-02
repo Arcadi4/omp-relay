@@ -43,8 +43,10 @@ function join(input: string): void {
   } catch {
     return showLobby(invalid);
   }
-  // The terminal displays browser links without the outer http(s) scheme.
-  if (link.startsWith(`${location.host}/#`)) link = link.slice(location.host.length + 2);
+  // Browser links include this page's address. The terminal displays them without a scheme.
+  for (const page of [`${location.origin}/#`, `${location.host}/#`]) {
+    if (link.startsWith(page)) link = link.slice(page.length);
+  }
   const parsed = parseCollabLink(link);
   if ("error" in parsed) return showLobby(invalid);
   if ("error" in relay || new URL(parsed.wsUrl).origin !== relay.origin) {
@@ -135,9 +137,7 @@ function join(input: string): void {
 
   // Defer disposal until Tern returns from its callback into JavaScript.
   canvas.addEventListener("stencil-crash", () => {
-    queueMicrotask(() =>
-      fail("Tern stopped", "Reload this page and paste the session link again."),
-    );
+    queueMicrotask(() => fail("Tern stopped", "Reload this page to rejoin the session."));
   });
   update();
   start();
@@ -196,11 +196,15 @@ function join(input: string): void {
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   join(linkInput.value);
+  // Keep a pasted session reachable through reload, bookmarks and browser history.
+  if (active) history.pushState(null, "", `#${invite}`);
 });
 linkInput.addEventListener("input", () => {
   error.textContent = "";
 });
 leave.addEventListener("click", () => {
+  // Add an entry, so Back returns to the session.
+  history.pushState(null, "", location.pathname);
   showLobby();
   linkInput.focus();
 });
@@ -209,6 +213,10 @@ retry.addEventListener("click", () => {
   else join(invite);
 });
 window.addEventListener("pagehide", () => showLobby());
+window.addEventListener("pageshow", (event) => {
+  // A page restored from memory does not run this script again.
+  if (event.persisted) openFragment();
+});
 
 const copyError = document.getElementById("copy-error")!;
 for (const field of document.querySelectorAll(".command")) {
@@ -235,11 +243,10 @@ for (const field of document.querySelectorAll(".command")) {
 }
 
 function openFragment(): void {
-  // Keep any legacy second '#' as part of the link. Remove the secret from
-  // this history entry before opening the socket or loading the renderer.
+  // Keep any legacy second '#' as part of the link.
   const link = location.hash.slice(1);
-  if (location.hash || location.search) history.replaceState(null, "", location.pathname);
   if (link) join(link);
+  else showLobby();
 }
 window.addEventListener("hashchange", openFragment);
 openFragment();

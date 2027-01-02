@@ -11,7 +11,7 @@ This is a self-hosted relay and browser guest for **stock [OMP](https://github.c
 
 ## Protocol and privacy
 
-- Treat the entire invitation as a secret, including view-only links. The fragment contains the room key and may include a write token. Strip it from browser history before connecting. Never put it in logs, screenshots, errors, analytics, persistent storage or server requests. Upstream parser errors can include the original link.
+- Treat the entire invitation as a secret, including view-only links. The fragment contains the room key and may include a write token. Keep it in the address bar and browser history so a session survives reload and can be found again. Never put it in logs, screenshots, errors, analytics, page storage or server requests. Upstream parser errors can include the original link.
 - The host decides write access. A token alone cannot override a read-only welcome. Keep writes disabled until the snapshot is complete. Do not replay prompts, approvals or control actions on reconnect.
 - Keep the Durable Object unaware of transcript contents. Preserve hibernation: store room membership on socket attachments, not in process-local maps. The relay assigns guest IDs, overwrites claimed IDs and reserves zero for broadcast. Never reuse a retired ID under the same host or let late callbacks affect a replacement host.
 - Keep browser traffic same-origin and preserve CSP, cross-origin isolation and the HTML `no-transform` policy. CLI clients may omit `Origin`. Browser clients must match the relay origin.
