@@ -66,6 +66,13 @@ function closeRoomFor(guest: WebSocket): void {
 
 /** One object per room ID. Only socket metadata survives hibernation. */
 export class Room extends DurableObject {
+  constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
+    super(ctx, env);
+    // Browser WebSockets cannot send protocol pings. Answer exact text probes
+    // without waking the room, charging its message budget or contacting OMP.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
   fetch(request: Request): Response {
     const { 0: client, 1: server } = new WebSocketPair();
     const host = this.#host();
