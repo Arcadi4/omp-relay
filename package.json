@@ -20,5 +20,5 @@
     "playwright-core": "1.66.1",
     "typescript": "7.1.2"
   },
-  "ternVersion": "1.0.8"
+  "ternVersion": "1.1.0"
 }
