@@ -3,8 +3,11 @@ import { DurableObject } from "cloudflare:workers";
 const MAX_GUESTS = 16;
 const MIB = 1024 * 1024;
 const MAX_BACKLOG = 32 * MIB;
-// The runtime resets a room whose gate stays closed for 30 seconds.
-const DRAIN_TIMEOUT_MS = 20_000;
+// A full guest queue pauses the whole room, so reopen often enough to admit joins and
+// departures. The runtime resets a room that stays closed for 30 seconds. The edge
+// releases queued data in lumps, so judge a guest's progress over a longer time.
+const PAUSE_MS = 10_000;
+const STALL_MS = 60_000;
 const DRAIN_POLL_MS = 100;
 
 interface Budget {
@@ -22,6 +25,8 @@ interface Guest extends Budget {
   role: "guest";
   epoch: string;
   peer: number;
+  /** When a full queue last shrank, or first became full. */
+  progressAt: number;
 }
 
 // Charge both the sender and the room, so reconnecting doesn't reset the limit.
@@ -139,6 +144,7 @@ export class Room extends DurableObject {
       epoch,
       peer,
       credit: GUEST_BURST,
+      progressAt: now,
       updatedAt: now,
     } satisfies Guest);
     if (!send(host, JSON.stringify({ t: "peer-joined", peer }))) this.webSocketError(host);
@@ -157,9 +163,18 @@ export class Room extends DurableObject {
       const full: WebSocket[] = [];
       for (const guest of this.ctx.getWebSockets(tag)) {
         if (!isOpen(guest)) continue;
+        const hadRoom = guest.bufferedAmount < MAX_BACKLOG;
         // Bound queued data, not frame size. Never silently skip a snapshot chunk.
-        if (!send(guest, message)) this.webSocketError(guest);
-        else if (guest.bufferedAmount >= MAX_BACKLOG) full.push(guest);
+        if (guest.bufferedAmount >= 2 * MAX_BACKLOG || !send(guest, message)) {
+          this.webSocketError(guest);
+        } else if (guest.bufferedAmount >= MAX_BACKLOG) {
+          full.push(guest);
+          if (hadRoom) {
+            const guestState = guest.deserializeAttachment() as Guest;
+            guestState.progressAt = Date.now();
+            guest.serializeAttachment(guestState);
+          }
+        }
       }
       // Close the input gate so the runtime stops reading and the host's own socket
       // backpressure paces it. Awaiting here without the gate does not stop delivery.
@@ -202,11 +217,18 @@ export class Room extends DurableObject {
     // Protocol pings queue unread behind the paused frames. Any text shows the host
     // that its connection is alive; stock OMP ignores this one.
     send(host, "pong");
-    const deadline = Date.now() + DRAIN_TIMEOUT_MS;
-    for (const guest of guests) {
-      while (isOpen(guest) && guest.bufferedAmount >= MAX_BACKLOG) {
-        if (Date.now() >= deadline) this.webSocketError(guest);
-        else await scheduler.wait(DRAIN_POLL_MS);
+    const deadline = Date.now() + PAUSE_MS;
+    const queues = guests.map((guest) => ({ guest, before: guest.bufferedAmount }));
+    for (const { guest, before } of queues) {
+      const isFull = () => isOpen(guest) && guest.bufferedAmount >= MAX_BACKLOG;
+      while (isFull() && Date.now() < deadline) await scheduler.wait(DRAIN_POLL_MS);
+      if (!isFull()) continue;
+      const state = guest.deserializeAttachment() as Guest;
+      if (guest.bufferedAmount < before) {
+        state.progressAt = Date.now();
+        guest.serializeAttachment(state);
+      } else if (Date.now() - state.progressAt >= STALL_MS) {
+        this.webSocketError(guest);
       }
     }
   }
