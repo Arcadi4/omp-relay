@@ -2,7 +2,8 @@
 import { ENVELOPE_HEADER_LENGTH, type GuestFrame, type HostFrame } from "@oh-my-pi/pi-wire";
 import { open, seal } from "./codec";
 
-const IDLE_MS = 25_000;
+// An idle period plus its probe must end before the guest's 30-second snapshot deadline.
+const IDLE_MS = 20_000;
 const PROBE_TIMEOUT_MS = 5_000;
 
 const CLOSE_REASONS: Record<number, string> = {
@@ -16,6 +17,7 @@ interface SocketOptions {
   wsUrl: string;
   key: Promise<CryptoKey>;
   onOpen(): void;
+  syncing(): boolean;
   onFrame(frame: HostFrame): void;
   onClose(reason: string, willReconnect: boolean): void;
 }
@@ -94,7 +96,9 @@ export class CollabSocket {
       clearTimeout(this.#retry);
       this.#retry = null;
       this.#openSocket();
-    } else if (!this.#probing) {
+    } else if (!this.#probing && !this.#opts.syncing()) {
+      // The relay queues a pong behind the snapshot, so a slow sync would look dead.
+      // Chunks prove the path instead, and the heartbeat still covers silence.
       this.#probe();
     }
   };

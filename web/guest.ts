@@ -129,6 +129,7 @@ export class GuestClient {
     this.#socket = new CollabSocket({
       wsUrl: parsed.wsUrl,
       key: importRoomKey(parsed.key),
+      syncing: () => this.#pending !== null,
       onOpen: () => {
         if (this.#draft.phase === "connecting") this.#draft.phase = "waiting";
         this.#socket.send(this.#hello);
