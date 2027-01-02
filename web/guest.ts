@@ -93,6 +93,7 @@ export class GuestClient {
   #requestId = 0;
   #noticeId = 0;
   #welcomed = false;
+  #recoveryStarted?: number;
   #deadline: TimerHandle | undefined;
   #cancelCommit: (() => void) | null = null;
   #pending: { entries: SessionEntry[]; live: SessionEntry[]; total: number } | null = null;
@@ -243,6 +244,7 @@ export class GuestClient {
   #end(reason: string): void {
     if (this.#draft.phase === "ended") return;
     this.#clearDeadline();
+    this.#recoveryStarted = undefined;
     this.#socket.close();
     this.#resetPending();
     this.#draft.phase = "ended";
@@ -268,6 +270,7 @@ export class GuestClient {
   /** A shed guest still has a relay connection. Ask for a new snapshot within the wire retry budget. */
   #rejoin(reason: string): void {
     if (!takeAutoRejoin(this.#autoRejoins)) return this.#end(reason);
+    console.debug("Relay resync on existing socket");
     this.#resetPending();
     this.#draft.phase = "reconnecting";
     this.#socket.send(this.#hello);
@@ -427,6 +430,11 @@ export class GuestClient {
     this.#clearDeadline();
     this.#resetPending();
     this.#welcomed = true;
+    if (this.#recoveryStarted !== undefined) {
+      console.debug("Relay welcome", {
+        elapsedMs: Math.round(performance.now() - this.#recoveryStarted),
+      });
+    }
     this.#compaction = undefined;
     this.#unlistedBusIds.clear();
     draft.header = frame.header;
@@ -561,6 +569,14 @@ export class GuestClient {
   #commit(): void {
     this.#cancelCommit?.();
     this.#cancelCommit = null;
+    if (this.#draft.phase === "reconnecting") {
+      this.#recoveryStarted ??= performance.now();
+    } else if (this.#recoveryStarted !== undefined && this.#draft.phase === "live") {
+      console.debug("Relay live", {
+        elapsedMs: Math.round(performance.now() - this.#recoveryStarted),
+      });
+      this.#recoveryStarted = undefined;
+    }
     this.#snapshot = { ...this.#draft };
     for (const listener of this.#listeners) {
       try {
